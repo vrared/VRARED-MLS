@@ -1,0 +1,31 @@
+﻿
+> vrared-mls@0.0.0 build
+> tsc -b && vite build
+
+src/components/PropertyMap3D.tsx(63,60): error TS18049: 'mapboxgl.accessToken' is possibly 'null' or 'undefined'.
+src/components/ShareListingModal.tsx(2,36): error TS2307: Cannot find module '@headlessui/react' or its corresponding type declarations.
+src/pages/AvailableProjects.tsx(208,76): error TS2339: Property 'width' does not exist on type 'string'.
+src/pages/AvailableProjects.tsx(311,94): error TS2339: Property 'width' does not exist on type 'string'.
+src/pages/ClientPortalDashboard.tsx(185,80): error TS2339: Property 'width' does not exist on type 'string'.
+src/pages/ListingDetail.tsx(193,46): error TS2339: Property 'name' does not exist on type 'AuthUser'.
+src/pages/ListingDetail.tsx(194,47): error TS2339: Property 'phone' does not exist on type 'AuthUser'.
+src/pages/ListingDetail.tsx(609,9): error TS2322: Type '{ history: PropertyHistory; metrics: PropertyMetrics; }' is not assignable to type '{ history: { priceHistory: never[]; statusHistory: never[]; }; metrics: {}; }'.
+  The types of 'history.priceHistory' are incompatible between these types.
+    Type 'PriceHistory[]' is not assignable to type 'never[]'.
+      Type 'PriceHistory' is not assignable to type 'never'.
+src/pages/ListingDetail.tsx(611,13): error TS2322: Type '{ history: PropertyHistory; metrics: PropertyMetrics; }' is not assignable to type '{ history: { priceHistory: never[]; statusHistory: never[]; }; metrics: {}; }'.
+  The types of 'history.priceHistory' are incompatible between these types.
+    Type 'PriceHistory[]' is not assignable to type 'never[]'.
+      Type 'PriceHistory' is not assignable to type 'never'.
+src/pages/ListingDetail.tsx(613,13): error TS2322: Type '{ history: PropertyHistory; metrics: PropertyMetrics; }' is not assignable to type '{ history: { priceHistory: never[]; statusHistory: never[]; }; metrics: {}; }'.
+  The types of 'history.priceHistory' are incompatible between these types.
+    Type 'PriceHistory[]' is not assignable to type 'never[]'.
+      Type 'PriceHistory' is not assignable to type 'never'.
+src/pages/ListingDetail.tsx(1015,33): error TS2739: Type '{ priceHistory: never[]; statusHistory: never[]; }' is missing the following properties from type 'PropertyHistory': daysOnMarket, firstListedDate, totalPriceChanges
+src/pages/ListingDetail.tsx(1016,33): error TS2740: Type '{}' is missing the following properties from type 'PropertyMetrics': currentPrice, originalPrice, lowestPrice, highestPrice, and 4 more.
+src/pages/ProjectDetail.tsx(21,51): error TS2339: Property '_ref' does not exist on type '{ _ref: string; _type: "reference"; } | { _id: string; name: string; logo?: any; }'.
+  Property '_ref' does not exist on type '{ _id: string; name: string; logo?: any; }'.
+src/pages/ProjectDetail.tsx(125,60): error TS2339: Property 'url' does not exist on type 'string'.
+src/pages/ProjectDetail.tsx(217,62): error TS2339: Property 'width' does not exist on type 'string'.
+src/pages/ProjectDetail.tsx(237,86): error TS2339: Property 'width' does not exist on type 'string'.
+src/pages/ProjectDetail.tsx(310,84): error TS2339: Property 'width' does not exist on type 'string'.

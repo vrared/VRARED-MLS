@@ -103,3 +103,57 @@ body {
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #486581;
 }
+
+/* Sidebar performance optimizations - prevent flash on route change */
+aside[class*="fixed"] {
+  will-change: contents;
+  backface-visibility: hidden;
+  transform: translateZ(0);
+  -webkit-font-smoothing: subpixel-antialiased;
+}
+
+aside[class*="fixed"] nav {
+  will-change: scroll-position;
+  contain: layout style;
+}
+
+/* Leaflet Map Popup Styling */
+.leaflet-popup-content-wrapper {
+  border-radius: 12px;
+  padding: 0;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+}
+
+.leaflet-popup-content {
+  margin: 0;
+  min-width: 260px;
+  max-width: 300px;
+}
+
+.leaflet-popup-tip {
+  background: white;
+}
+
+.leaflet-container {
+  font-family: 'Inter', sans-serif;
+}
+
+/* Property Card in Map Popup */
+.property-popup .leaflet-popup-content-wrapper {
+  overflow: hidden;
+}
+
+/* Map cluster styling (for future use) */
+.marker-cluster-small,
+.marker-cluster-medium,
+.marker-cluster-large {
+  background-color: rgba(234, 179, 8, 0.6);
+}
+
+.marker-cluster-small div,
+.marker-cluster-medium div,
+.marker-cluster-large div {
+  background-color: #eab308;
+  color: #102a43;
+  font-weight: 700;
+}

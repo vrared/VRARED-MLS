@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 
 interface DashboardLayoutProps {
@@ -7,13 +6,6 @@ interface DashboardLayoutProps {
 }
 
 export default function DashboardLayout({ children }: DashboardLayoutProps) {
-    const location = useLocation();
-
-    // Don't show sidebar on login page
-    if (location.pathname === '/login') {
-        return <>{children}</>;
-    }
-
     return (
         <div className="min-h-screen bg-slate-50 flex">
             <Sidebar />

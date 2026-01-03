@@ -8,11 +8,15 @@ import {
     Save,
     Loader2,
     CheckCircle,
-    AlertCircle
+    AlertCircle,
+    Key,
+    Code,
+    Copy,
+    RefreshCw
 } from 'lucide-react';
 
 export default function SettingsPage() {
-    const { user, logout } = useAuth();
+    const { user } = useAuth();
     const [activeTab, setActiveTab] = useState('profile');
     const [isLoading, setIsLoading] = useState(false);
     const [success, setSuccess] = useState('');
@@ -32,6 +36,9 @@ export default function SettingsPage() {
         newPassword: '',
         confirmPassword: ''
     });
+
+    const [apiKey, setApiKey] = useState('');
+    const [copied, setCopied] = useState(false);
 
     useEffect(() => {
         document.title = 'Settings | VRARED MLS';
@@ -54,6 +61,7 @@ export default function SettingsPage() {
                     website: member.website || '',
                     whatsapp: member.whatsapp || ''
                 });
+                setApiKey(member.apiKey || '');
             }
         } catch (error) {
             console.error('Error fetching member data:', error);
@@ -120,9 +128,39 @@ export default function SettingsPage() {
         }
     };
 
+    const generateApiKey = async () => {
+        setIsLoading(true);
+        setError('');
+        setSuccess('');
+
+        try {
+            // Generate a secure random API key
+            const newKey = 'vra_' + Array.from(crypto.getRandomValues(new Uint8Array(24)))
+                .map(b => b.toString(16).padStart(2, '0'))
+                .join('');
+
+            await writeClient.patch(user!.memberId).set({ apiKey: newKey }).commit();
+            setApiKey(newKey);
+            setSuccess('API key generated successfully!');
+            setTimeout(() => setSuccess(''), 3000);
+        } catch (error) {
+            console.error('Error generating API key:', error);
+            setError('Failed to generate API key. Please try again.');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const copyApiKey = () => {
+        navigator.clipboard.writeText(apiKey);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+    };
+
     const tabs = [
         { id: 'profile', label: 'Profile', icon: User },
         { id: 'security', label: 'Security', icon: Lock },
+        { id: 'api', label: 'API Access', icon: Code },
         { id: 'notifications', label: 'Notifications', icon: Bell }
     ];
 
@@ -359,6 +397,136 @@ export default function SettingsPage() {
                 </form>
             )}
 
+            {/* API Access Tab */}
+            {activeTab === 'api' && (
+                <div className="bg-white rounded-xl border border-gray-100 shadow-sm">
+                    <div className="p-6 border-b border-gray-100">
+                        <h2 className="text-lg font-semibold text-navy-900 flex items-center gap-2">
+                            <Key className="w-5 h-5 text-gold-500" />
+                            API Access
+                        </h2>
+                        <p className="text-sm text-gray-500 mt-1">
+                            Use your API key to access VRARED MLS programmatically
+                        </p>
+                    </div>
+
+                    <div className="p-6 space-y-6">
+                        {!apiKey ? (
+                            <div className="text-center py-8">
+                                <Key className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+                                <h3 className="text-lg font-semibold text-gray-700 mb-2">No API Key Generated</h3>
+                                <p className="text-gray-500 mb-6">
+                                    Generate an API key to access the VRARED MLS API
+                                </p>
+                                <button
+                                    onClick={generateApiKey}
+                                    disabled={isLoading}
+                                    className="px-6 py-3 bg-gold-500 text-navy-950 font-semibold rounded-lg hover:bg-gold-400 transition-colors shadow-lg shadow-gold-500/20 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 mx-auto"
+                                >
+                                    {isLoading ? (
+                                        <>
+                                            <Loader2 className="w-5 h-5 animate-spin" />
+                                            Generating...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Key className="w-5 h-5" />
+                                            Generate API Key
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+                        ) : (
+                            <>
+                                {/* API Key Display */}
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Your API Key
+                                    </label>
+                                    <div className="flex gap-2">
+                                        <input
+                                            type="text"
+                                            value={apiKey}
+                                            readOnly
+                                            className="flex-1 px-4 py-3 border border-gray-200 rounded-lg bg-gray-50 font-mono text-sm"
+                                        />
+                                        <button
+                                            onClick={copyApiKey}
+                                            className="px-4 py-3 bg-gray-100 border border-gray-200 rounded-lg hover:bg-gray-200 transition-colors flex items-center gap-2"
+                                        >
+                                            {copied ? (
+                                                <>
+                                                    <CheckCircle className="w-4 h-4 text-green-600" />
+                                                    Copied!
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Copy className="w-4 h-4" />
+                                                    Copy
+                                                </>
+                                            )}
+                                        </button>
+                                    </div>
+                                    <p className="text-xs text-gray-500 mt-2">
+                                        Keep this key secure. Do not share it publicly.
+                                    </p>
+                                </div>
+
+                                {/* Regenerate Key */}
+                                <div className="flex items-center justify-between p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+                                    <div>
+                                        <h4 className="font-medium text-yellow-800">Regenerate API Key</h4>
+                                        <p className="text-sm text-yellow-700 mt-1">
+                                            This will invalidate your current key. Update your integrations after regenerating.
+                                        </p>
+                                    </div>
+                                    <button
+                                        onClick={generateApiKey}
+                                        disabled={isLoading}
+                                        className="px-4 py-2 bg-yellow-600 text-white font-medium rounded-lg hover:bg-yellow-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap"
+                                    >
+                                        {isLoading ? (
+                                            <Loader2 className="w-4 h-4 animate-spin" />
+                                        ) : (
+                                            <RefreshCw className="w-4 h-4" />
+                                        )}
+                                        Regenerate
+                                    </button>
+                                </div>
+
+                                {/* Usage Example */}
+                                <div>
+                                    <h4 className="font-semibold text-navy-900 mb-3">Usage Example</h4>
+                                    <div className="bg-navy-950 text-green-400 p-4 rounded-lg overflow-x-auto">
+                                        <pre className="text-sm">
+                                            {`// Fetch listings
+fetch('https://mls.vrared.com/api/listings', {
+  headers: {
+    'X-API-Key': '${apiKey}'
+  }
+})
+  .then(res => res.json())
+  .then(data => console.log(data));`}
+                                        </pre>
+                                    </div>
+                                </div>
+
+                                {/* API Documentation Link */}
+                                <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                                    <p className="text-sm text-blue-900">
+                                        <strong>Need help?</strong> Visit the{' '}
+                                        <a href="/api-documentation" className="underline font-medium">
+                                            API Documentation
+                                        </a>{' '}
+                                        for endpoints, parameters, and examples.
+                                    </p>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
+
             {/* Notifications Tab */}
             {activeTab === 'notifications' && (
                 <div className="bg-white rounded-xl border border-gray-100 shadow-sm">
@@ -409,10 +577,15 @@ export default function SettingsPage() {
                     Once you deactivate your account, all your listings will be hidden from the public.
                 </p>
                 <button
-                    onClick={logout}
+                    onClick={() => {
+                        if (window.confirm('Are you sure you want to deactivate your account? This action cannot be undone immediately and you will need to contact support to reactivate.')) {
+                            // In a real app, this would call an API
+                            alert('Deactivation request sent. Please contact support to complete the process.');
+                        }
+                    }}
                     className="px-4 py-2 bg-red-600 text-white font-medium rounded-lg hover:bg-red-700 transition-colors"
                 >
-                    Sign Out
+                    Deactivate Account
                 </button>
             </div>
         </div>

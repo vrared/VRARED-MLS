@@ -1,19 +1,22 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { client, writeClient } from '../lib/sanity';
+import { generatePropertyDescription } from '../lib/ai';
 import {
     VOLTA_DISTRICTS,
     PROPERTY_TYPES,
     LISTING_TYPES,
-    PROPERTY_STATUS
-} from '../types';
+    PROPERTY_STATUS,
+    PROPERTY_FEATURES,
+    PRICE_CHANGE_REASONS
+} from '../types/index.js';
 import type {
     PropertyType,
     ListingType,
     PropertyStatus,
     VoltaDistrict
-} from '../types';
+} from '../types/index.js';
 import {
     ArrowLeft,
     Save,
@@ -25,37 +28,32 @@ import {
     FileText,
     Image as ImageIcon,
     CheckCircle,
-    Navigation
+    Navigation,
+    Sparkles,
+    DollarSign,
+    Lock,
+    Video,
+    Calendar
 } from 'lucide-react';
 
-const PROPERTY_FEATURES = [
-    'Swimming Pool',
-    'Garden',
-    'Garage',
-    'Security',
-    'Furnished',
-    'Air Conditioning',
-    'Solar Power',
-    'Borehole',
-    'Fence/Wall',
-    'Tiled',
-    'Store Room',
-    'Boys Quarters'
-];
+// Using PROPERTY_FEATURES from types instead of local definition
 
 export default function ListingForm() {
     const { id } = useParams();
+    const [searchParams] = useSearchParams();
+    const projectId = searchParams.get('project');
     const isEditing = !!id;
     const { user } = useAuth();
     const navigate = useNavigate();
 
-    const [isLoading, setIsLoading] = useState(isEditing);
+    const [isLoading, setIsLoading] = useState(isEditing || !!projectId);
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
     const [currentStep, setCurrentStep] = useState(1);
+    const [originalListing, setOriginalListing] = useState<any>(null);
 
-    // Form State
+    // Form State - Updated with Phase 1 fields
     const [formData, setFormData] = useState({
         title: '',
         description: '',
@@ -64,6 +62,7 @@ export default function ListingForm() {
         status: 'Available' as PropertyStatus,
         price: '',
         priceNegotiable: false,
+        commissionRate: '',
         district: 'Ho Municipal' as VoltaDistrict,
         town: '',
         address: '',
@@ -72,27 +71,101 @@ export default function ListingForm() {
         sizeUnit: 'plots' as 'sqft' | 'sqm' | 'acres' | 'plots',
         bedrooms: '',
         bathrooms: '',
+        yearBuilt: '',
         features: [] as string[],
         hasTitle: false,
         hasSurvey: false,
         hasIndenture: false,
         videoUrl: '',
+        virtualTourUrl: '',
         latitude: '',
-        longitude: ''
+        longitude: '',
+        // Agent-only fields (Phase 1)
+        privateRemarks: '',
+        showingInstructions: '',
+        lockboxInfo: ''
     });
 
     const [isGettingLocation, setIsGettingLocation] = useState(false);
+    const [isGeneratingAI, setIsGeneratingAI] = useState(false);
 
     const [images, setImages] = useState<File[]>([]);
     const [existingImages, setExistingImages] = useState<any[]>([]);
     const [imagePreviews, setImagePreviews] = useState<string[]>([]);
 
+    const [floorPlans, setFloorPlans] = useState<File[]>([]);
+    const [existingFloorPlans, setExistingFloorPlans] = useState<any[]>([]);
+    const [floorPlanPreviews, setFloorPlanPreviews] = useState<string[]>([]);
+
+    // AI Description Generator
+    const handleGenerateDescription = async () => {
+        if (!formData.title || !formData.propertyType || !formData.price) {
+            setError('Please fill in title, property type, and price before generating a description.');
+            return;
+        }
+
+        setIsGeneratingAI(true);
+        setError('');
+
+        try {
+            const description = await generatePropertyDescription({
+                title: formData.title,
+                propertyType: formData.propertyType,
+                listingType: formData.listingType,
+                price: Number(formData.price),
+                district: formData.district,
+                town: formData.town,
+                size: formData.size ? Number(formData.size) : undefined,
+                sizeUnit: formData.sizeUnit,
+                bedrooms: formData.bedrooms ? Number(formData.bedrooms) : undefined,
+                bathrooms: formData.bathrooms ? Number(formData.bathrooms) : undefined,
+                features: formData.features,
+                hasTitle: formData.hasTitle,
+                hasSurvey: formData.hasSurvey,
+                hasIndenture: formData.hasIndenture
+            });
+
+            setFormData(prev => ({ ...prev, description }));
+        } catch (err: any) {
+            setError(err.message || 'Failed to generate description');
+        } finally {
+            setIsGeneratingAI(false);
+        }
+    };
+
     useEffect(() => {
         document.title = isEditing ? 'Edit Listing | VRARED MLS' : 'Add New Listing | VRARED MLS';
         if (isEditing) {
             fetchListing();
+        } else if (projectId) {
+            fetchProjectDetails();
         }
-    }, [id]);
+    }, [id, projectId]);
+
+    const fetchProjectDetails = async () => {
+        try {
+            const query = `*[_type == "project" && _id == $projectId][0]`;
+            const project = await client.fetch(query, { projectId });
+
+            if (project) {
+                setFormData(prev => ({
+                    ...prev,
+                    title: `Unit from ${project.title}`,
+                    propertyType: project.projectType === 'Land Subdivision' ? 'Land' : 'Residential',
+                    district: project.district,
+                    town: project.town || '',
+                    address: project.address || '',
+                    features: project.features || [],
+                    latitude: project.coordinates?.lat?.toString() || '',
+                    longitude: project.coordinates?.lng?.toString() || ''
+                }));
+            }
+        } catch (error) {
+            console.error('Error fetching project:', error);
+        } finally {
+            setIsLoading(false);
+        }
+    };
 
     const fetchListing = async () => {
         try {
@@ -108,6 +181,7 @@ export default function ListingForm() {
                     status: listing.status || 'Available',
                     price: listing.price?.toString() || '',
                     priceNegotiable: listing.priceNegotiable || false,
+                    commissionRate: listing.commissionRate?.toString() || '',
                     district: listing.district || 'Ho Municipal',
                     town: listing.town || '',
                     address: listing.address || '',
@@ -116,15 +190,23 @@ export default function ListingForm() {
                     sizeUnit: listing.sizeUnit || 'plots',
                     bedrooms: listing.bedrooms?.toString() || '',
                     bathrooms: listing.bathrooms?.toString() || '',
+                    yearBuilt: listing.yearBuilt?.toString() || '',
                     features: listing.features || [],
                     hasTitle: listing.hasTitle || false,
                     hasSurvey: listing.hasSurvey || false,
                     hasIndenture: listing.hasIndenture || false,
                     videoUrl: listing.videoUrl || '',
+                    virtualTourUrl: listing.virtualTourUrl || '',
                     latitude: listing.coordinates?.lat?.toString() || '',
-                    longitude: listing.coordinates?.lng?.toString() || ''
+                    longitude: listing.coordinates?.lng?.toString() || '',
+                    // Phase 1 agent fields
+                    privateRemarks: listing.privateRemarks || '',
+                    showingInstructions: listing.showingInstructions || '',
+                    lockboxInfo: listing.lockboxInfo || ''
                 });
                 setExistingImages(listing.images || []);
+                setExistingFloorPlans(listing.floorPlans || []);
+                setOriginalListing(listing);
             }
         } catch (error) {
             console.error('Error fetching listing:', error);
@@ -181,6 +263,41 @@ export default function ListingForm() {
         }
     };
 
+    const handleFloorPlanUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(e.target.files || []);
+        // Allow images and PDFs
+        const validFiles = files.filter(file => file.type.startsWith('image/') || file.type === 'application/pdf');
+
+        if (validFiles.length + floorPlans.length + existingFloorPlans.length > 5) {
+            setError('Maximum 5 floor plans allowed');
+            return;
+        }
+
+        setFloorPlans(prev => [...prev, ...validFiles]);
+
+        // Create previews (only for images, PDFs get a generic icon)
+        validFiles.forEach(file => {
+            if (file.type.startsWith('image/')) {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    setFloorPlanPreviews(prev => [...prev, reader.result as string]);
+                };
+                reader.readAsDataURL(file);
+            } else {
+                setFloorPlanPreviews(prev => [...prev, 'PDF']);
+            }
+        });
+    };
+
+    const removeFloorPlan = (index: number, isExisting: boolean) => {
+        if (isExisting) {
+            setExistingFloorPlans(prev => prev.filter((_, i) => i !== index));
+        } else {
+            setFloorPlans(prev => prev.filter((_, i) => i !== index));
+            setFloorPlanPreviews(prev => prev.filter((_, i) => i !== index));
+        }
+    };
+
     const generateSlug = (title: string) => {
         return title
             .toLowerCase()
@@ -194,6 +311,8 @@ export default function ListingForm() {
         setIsSaving(true);
 
         try {
+            // ... (validation and image upload logic)
+
             // Validate required fields
             if (!formData.title || !formData.price || !formData.district) {
                 setError('Please fill in all required fields');
@@ -214,8 +333,24 @@ export default function ListingForm() {
                 });
             }
 
-            // Combine existing and new images
+            // Upload new floor plans to Sanity
+            const uploadedFloorPlans = [];
+            for (const file of floorPlans) {
+                const type = file.type === 'application/pdf' ? 'file' : 'image';
+                const asset = await writeClient.assets.upload(type, file);
+                uploadedFloorPlans.push({
+                    _type: type,
+                    asset: {
+                        _type: 'reference',
+                        _ref: asset._id
+                    },
+                    label: file.name.split('.')[0] // Default label to filename
+                });
+            }
+
+            // Combine existing and new assets
             const allImages = [...existingImages, ...uploadedImages];
+            const allFloorPlans = [...existingFloorPlans, ...uploadedFloorPlans];
 
             const listingData: any = {
                 _type: 'propertyListing',
@@ -230,6 +365,8 @@ export default function ListingForm() {
                 status: formData.status,
                 price: Number(formData.price),
                 priceNegotiable: formData.priceNegotiable,
+                // Phase 1: Commission rate
+                commissionRate: formData.commissionRate ? Number(formData.commissionRate) : undefined,
                 district: formData.district,
                 town: formData.town,
                 address: formData.address,
@@ -242,12 +379,21 @@ export default function ListingForm() {
                 sizeUnit: formData.sizeUnit,
                 bedrooms: formData.bedrooms ? Number(formData.bedrooms) : undefined,
                 bathrooms: formData.bathrooms ? Number(formData.bathrooms) : undefined,
+                // Phase 1: Year built
+                yearBuilt: formData.yearBuilt ? Number(formData.yearBuilt) : undefined,
                 features: formData.features,
                 hasTitle: formData.hasTitle,
                 hasSurvey: formData.hasSurvey,
                 hasIndenture: formData.hasIndenture,
                 videoUrl: formData.videoUrl,
+                // Phase 1: Virtual tour
+                virtualTourUrl: formData.virtualTourUrl,
                 images: allImages,
+                floorPlans: allFloorPlans,
+                // Phase 1: Agent-only fields
+                privateRemarks: formData.privateRemarks,
+                showingInstructions: formData.showingInstructions,
+                lockboxInfo: formData.lockboxInfo,
                 member: {
                     _type: 'reference',
                     _ref: user?.memberId
@@ -255,14 +401,73 @@ export default function ListingForm() {
                 updatedAt: new Date().toISOString()
             };
 
+            // Link to project if available
+            if (projectId && !isEditing) {
+                listingData.project = {
+                    _type: 'reference',
+                    _ref: projectId
+                };
+            }
+
+            let listingId = id;
             if (isEditing) {
                 await writeClient.patch(id!).set(listingData).commit();
             } else {
                 listingData.createdAt = new Date().toISOString();
                 listingData.views = 0;
-                await writeClient.create(listingData);
+                listingData.originalPrice = Number(formData.price);
+                const result = await writeClient.create(listingData);
+                listingId = result._id;
             }
 
+            // History Tracking (Phase 1)
+            if (isEditing && originalListing && listingId) {
+                // Check for Price Change
+                const currentPrice = Number(formData.price);
+                if (currentPrice !== originalListing.price) {
+                    await writeClient.create({
+                        _type: 'priceHistory',
+                        listing: { _type: 'reference', _ref: listingId },
+                        previousPrice: originalListing.price,
+                        newPrice: currentPrice,
+                        changeAmount: currentPrice - originalListing.price,
+                        changePercentage: ((currentPrice - originalListing.price) / originalListing.price) * 100,
+                        changeDate: new Date().toISOString(),
+                        changedBy: { _type: 'reference', _ref: user?.memberId },
+                        reason: 'Price Correction' // Default reason
+                    });
+                }
+
+                // Check for Status Change
+                if (formData.status !== originalListing.status) {
+                    await writeClient.create({
+                        _type: 'statusHistory',
+                        listing: { _type: 'reference', _ref: listingId },
+                        previousStatus: originalListing.status,
+                        newStatus: formData.status,
+                        changeDate: new Date().toISOString(),
+                        changedBy: { _type: 'reference', _ref: user?.memberId }
+                    });
+                }
+            }
+
+            // Audit Logging (Phase 1)
+            await writeClient.create({
+                _type: 'auditLog',
+                entityType: 'propertyListing',
+                entityId: listingId,
+                entityTitle: formData.title,
+                action: isEditing ? 'update' : 'create',
+                performedBy: { _type: 'reference', _ref: user?.memberId },
+                performedByName: user?.memberName || 'Unknown',
+                performedAt: new Date().toISOString(),
+                metadata: {
+                    source: 'MLS Portal',
+                    sessionId: user?.memberId
+                }
+            });
+
+            // ... (success handling)
             setSuccess(true);
             setTimeout(() => {
                 navigate('/listings');
@@ -280,7 +485,8 @@ export default function ListingForm() {
         { id: 1, title: 'Basic Info', icon: Home },
         { id: 2, title: 'Location', icon: MapPin },
         { id: 3, title: 'Details', icon: FileText },
-        { id: 4, title: 'Images', icon: ImageIcon }
+        { id: 4, title: 'Media', icon: ImageIcon },
+        { id: 5, title: 'Agent Info', icon: Lock }
     ];
 
     if (isLoading) {
@@ -462,17 +668,42 @@ export default function ListingForm() {
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Description
-                            </label>
+                            <div className="flex items-center justify-between mb-2">
+                                <label className="block text-sm font-medium text-gray-700">
+                                    Description
+                                </label>
+                                <button
+                                    type="button"
+                                    onClick={handleGenerateDescription}
+                                    disabled={isGeneratingAI || !formData.title || !formData.price}
+                                    className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium bg-gradient-to-r from-purple-500 to-indigo-600 text-white rounded-lg hover:from-purple-600 hover:to-indigo-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                                >
+                                    {isGeneratingAI ? (
+                                        <>
+                                            <Loader2 className="w-4 h-4 animate-spin" />
+                                            Generating...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Sparkles className="w-4 h-4" />
+                                            Generate with AI
+                                        </>
+                                    )}
+                                </button>
+                            </div>
                             <textarea
                                 name="description"
                                 value={formData.description}
                                 onChange={handleChange}
-                                rows={4}
-                                placeholder="Describe your property in detail..."
+                                rows={5}
+                                placeholder="Describe your property in detail, or click 'Generate with AI' to auto-create a professional description..."
                                 className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:border-gold-500 focus:ring-1 focus:ring-gold-500 resize-none"
                             />
+                            {!formData.title && !formData.price && (
+                                <p className="text-xs text-gray-400 mt-1">
+                                    Fill in title and price to enable AI generation
+                                </p>
+                            )}
                         </div>
                     </div>
                 )}
@@ -862,8 +1093,191 @@ export default function ListingForm() {
                                 ))}
                             </div>
                         )}
+
+                        {/* Floor Plans Section */}
+                        <div className="pt-6 border-t border-gray-100">
+                            <h3 className="text-md font-medium text-navy-900 mb-4">Floor Plans</h3>
+                            <div className="border-2 border-dashed border-gray-200 rounded-lg p-6 text-center hover:border-gold-400 transition-colors bg-gray-50">
+                                <input
+                                    type="file"
+                                    id="floorPlans"
+                                    multiple
+                                    accept="image/*,application/pdf"
+                                    onChange={handleFloorPlanUpload}
+                                    className="hidden"
+                                />
+                                <label htmlFor="floorPlans" className="cursor-pointer">
+                                    <FileText className="w-8 h-8 text-gray-400 mx-auto mb-3" />
+                                    <p className="text-gray-600 mb-1">
+                                        Upload Floor Plans
+                                    </p>
+                                    <p className="text-xs text-gray-400">
+                                        Images or PDF (Max 5)
+                                    </p>
+                                </label>
+                            </div>
+
+                            {/* Floor Plan Previews */}
+                            {(existingFloorPlans.length > 0 || floorPlanPreviews.length > 0) && (
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
+                                    {existingFloorPlans.map((fp, index) => (
+                                        <div key={`existing-fp-${index}`} className="relative group p-2 border rounded-lg bg-white">
+                                            <div className="h-24 flex items-center justify-center bg-gray-100 rounded mb-2">
+                                                {fp._type === 'file' ? <FileText className="text-gray-400" /> : (
+                                                    <img
+                                                        src={`https://cdn.sanity.io/images/z8id75xx/production/${fp.asset._ref.replace('image-', '').replace('-jpg', '.jpg').replace('-png', '.png').replace('-webp', '.webp')}`}
+                                                        alt="Floor Plan"
+                                                        className="h-full w-full object-contain"
+                                                    />
+                                                )}
+                                            </div>
+                                            <p className="text-xs truncate text-center">{fp.label || 'Floor Plan'}</p>
+                                            <button
+                                                type="button"
+                                                onClick={() => removeFloorPlan(index, true)}
+                                                className="absolute top-1 right-1 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                                            >
+                                                <X className="w-3 h-3" />
+                                            </button>
+                                        </div>
+                                    ))}
+                                    {floorPlanPreviews.map((preview, index) => (
+                                        <div key={`new-fp-${index}`} className="relative group p-2 border rounded-lg bg-white">
+                                            <div className="h-24 flex items-center justify-center bg-gray-100 rounded mb-2">
+                                                {preview === 'PDF' ? <FileText className="text-gray-400" /> : (
+                                                    <img
+                                                        src={preview}
+                                                        alt="New Floor Plan"
+                                                        className="h-full w-full object-contain"
+                                                    />
+                                                )}
+                                            </div>
+                                            <p className="text-xs text-center text-gold-600 font-medium">New Upload</p>
+                                            <button
+                                                type="button"
+                                                onClick={() => removeFloorPlan(index, false)}
+                                                className="absolute top-1 right-1 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                                            >
+                                                <X className="w-3 h-3" />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
                     </div>
                 )}
+
+                {/* Step 5: Agent Info (Phase 1) */}
+                {currentStep === 5 && (
+                    <div className="p-6 space-y-6">
+                        <h2 className="text-lg font-semibold text-navy-900 pb-4 border-b border-gray-100">
+                            Agent Information <span className="text-sm font-normal text-gray-500">(MLS Only - Not shown publicly)</span>
+                        </h2>
+
+                        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-4">
+                            <p className="text-sm text-amber-800">
+                                <strong>Note:</strong> Information in this section is only visible to other MLS members and will NOT appear on the public website.
+                            </p>
+                        </div>
+
+                        <div className="grid md:grid-cols-3 gap-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                    Buyer Agent Commission (%)
+                                </label>
+                                <input
+                                    type="number"
+                                    name="commissionRate"
+                                    value={formData.commissionRate}
+                                    onChange={handleChange}
+                                    placeholder="e.g., 3"
+                                    min="0"
+                                    max="100"
+                                    step="0.5"
+                                    className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:border-gold-500 focus:ring-1 focus:ring-gold-500"
+                                />
+                                <p className="text-xs text-gray-400 mt-1">Commission offered to buyer's agent</p>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                    Year Built
+                                </label>
+                                <input
+                                    type="number"
+                                    name="yearBuilt"
+                                    value={formData.yearBuilt}
+                                    onChange={handleChange}
+                                    placeholder="e.g., 2020"
+                                    min="1900"
+                                    max={new Date().getFullYear()}
+                                    className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:border-gold-500 focus:ring-1 focus:ring-gold-500"
+                                />
+                                <p className="text-xs text-gray-400 mt-1">For buildings only</p>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                    Virtual Tour URL
+                                </label>
+                                <input
+                                    type="url"
+                                    name="virtualTourUrl"
+                                    value={formData.virtualTourUrl}
+                                    onChange={handleChange}
+                                    placeholder="https://my.matterport.com/..."
+                                    className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:border-gold-500 focus:ring-1 focus:ring-gold-500"
+                                />
+                                <p className="text-xs text-gray-400 mt-1">Matterport, iGuide, 360° tour</p>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                Private Agent Remarks
+                            </label>
+                            <textarea
+                                name="privateRemarks"
+                                value={formData.privateRemarks}
+                                onChange={handleChange}
+                                rows={3}
+                                placeholder="Internal notes for other agents (e.g., seller motivation, special circumstances, offer preferences...)"
+                                className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:border-gold-500 focus:ring-1 focus:ring-gold-500 resize-none"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                Showing Instructions
+                            </label>
+                            <textarea
+                                name="showingInstructions"
+                                value={formData.showingInstructions}
+                                onChange={handleChange}
+                                rows={3}
+                                placeholder="How to schedule/conduct showings (e.g., 24hr notice required, call listing agent first, access code at gate...)"
+                                className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:border-gold-500 focus:ring-1 focus:ring-gold-500 resize-none"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                Lockbox / Access Information
+                            </label>
+                            <input
+                                type="text"
+                                name="lockboxInfo"
+                                value={formData.lockboxInfo}
+                                onChange={handleChange}
+                                placeholder="e.g., Lockbox on front gate, code: 1234"
+                                className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:border-gold-500 focus:ring-1 focus:ring-gold-500"
+                            />
+                            <p className="text-xs text-gray-400 mt-1">Visible only to verified MLS members</p>
+                        </div>
+                    </div>
+                )
+                }
 
                 {/* Form Navigation */}
                 <div className="p-6 border-t border-gray-100 flex items-center justify-between">
@@ -877,10 +1291,10 @@ export default function ListingForm() {
                     </button>
 
                     <div className="flex gap-3">
-                        {currentStep < 4 ? (
+                        {currentStep < 5 ? (
                             <button
                                 type="button"
-                                onClick={() => setCurrentStep(prev => Math.min(4, prev + 1))}
+                                onClick={() => setCurrentStep(prev => Math.min(5, prev + 1))}
                                 className="px-6 py-2.5 bg-navy-900 text-white font-medium rounded-lg hover:bg-navy-800 transition-colors"
                             >
                                 Next
@@ -906,7 +1320,7 @@ export default function ListingForm() {
                         )}
                     </div>
                 </div>
-            </form>
-        </div>
+            </form >
+        </div >
     );
 }

@@ -2,8 +2,8 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { client, urlFor } from '../lib/sanity';
-import { PROPERTY_TYPES, PROPERTY_STATUS } from '../types';
-import type { PropertyListing } from '../types';
+import { PROPERTY_TYPES, PROPERTY_STATUS } from '../types/index.js';
+import type { PropertyListing } from '../types/index.js';
 import {
     Plus,
     Search,
@@ -40,7 +40,9 @@ export default function ListingsPage() {
     }, [listings, searchTerm, filterStatus, filterType]);
 
     const fetchListings = async () => {
-        if (!user) return;
+        if (!user) {
+            return;
+        }
 
         try {
             const query = `*[_type == "propertyListing" && member._ref == $memberId] | order(createdAt desc) {
@@ -65,9 +67,14 @@ export default function ListingsPage() {
             }`;
 
             const result = await client.fetch(query, { memberId: user.memberId });
-            setListings(result);
+            if (!result || result.length === 0) {
+                setListings([]);
+            } else {
+                setListings(result);
+            }
         } catch (error) {
             console.error('Error fetching listings:', error);
+            setListings([]);
         } finally {
             setIsLoading(false);
         }

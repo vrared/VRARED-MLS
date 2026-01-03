@@ -2,15 +2,23 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { client } from '../lib/sanity';
-import type { PropertyListing, PropertyInquiry } from '../types';
+import type { PropertyListing, PropertyInquiry } from '../types/index.js';
+// mockClients unused
+// import mockClients from '../data/mockClients';
 import {
     Building2,
-    Eye,
+    // Eye unused
     MessageSquare,
     Plus,
     ArrowRight,
     Clock,
-    CheckCircle
+    CheckCircle,
+    Users,
+    FileText,
+    Calculator,
+    Wallet,
+    Map as MapIcon,
+    Home
 } from 'lucide-react';
 
 export default function Dashboard() {
@@ -19,7 +27,13 @@ export default function Dashboard() {
         totalListings: 0,
         activeListings: 0,
         totalViews: 0,
-        totalInquiries: 0
+        totalInquiries: 0,
+
+        // CRM Stats
+        activeClients: 0,
+        newLeads: 0,
+        underContract: 0,
+        closedDeals: 0
     });
     const [recentListings, setRecentListings] = useState<PropertyListing[]>([]);
     const [recentInquiries, setRecentInquiries] = useState<PropertyInquiry[]>([]);
@@ -31,7 +45,9 @@ export default function Dashboard() {
     }, [user]);
 
     const fetchDashboardData = async () => {
-        if (!user) return;
+        if (!user) {
+            return;
+        }
 
         try {
             // Fetch listings stats
@@ -54,11 +70,20 @@ export default function Dashboard() {
             const totalViews = listings.reduce((sum: number, l: any) => sum + (l.views || 0), 0);
             const totalInquiries = listings.reduce((sum: number, l: any) => sum + (l.inquiryCount || 0), 0);
 
+            // TODO: Fetch Real Client Data here when API is ready
+            // For now, we will merge mock CRM stats with real listing stats if needed, 
+            // but since we are strictly largely dev mode, we'll likely hit loadMockData.
+
             setStats({
                 totalListings: listings.length,
                 activeListings: activeCount,
                 totalViews,
-                totalInquiries
+                totalInquiries,
+                // Placeholders for real CRM data
+                activeClients: 0,
+                newLeads: 0,
+                underContract: 0,
+                closedDeals: 0
             });
 
             setRecentListings(listings.slice(0, 5));
@@ -80,6 +105,19 @@ export default function Dashboard() {
 
         } catch (error) {
             console.error('Error fetching dashboard data:', error);
+            // Reset to empty state on error
+            setStats({
+                totalListings: 0,
+                activeListings: 0,
+                totalViews: 0,
+                totalInquiries: 0,
+                activeClients: 0,
+                newLeads: 0,
+                underContract: 0,
+                closedDeals: 0
+            });
+            setRecentListings([]);
+            setRecentInquiries([]);
         } finally {
             setIsLoading(false);
         }
@@ -121,61 +159,136 @@ export default function Dashboard() {
     }
 
     return (
-        <div className="p-4 lg:p-8">
+        <div className="p-4 lg:p-8 space-y-8">
             {/* Header */}
-            <div className="mb-8">
+            <div>
                 <h1 className="text-2xl lg:text-3xl font-serif font-bold text-navy-900 mb-2">
                     Welcome back, {user?.memberName?.split(' ')[0]}!
                 </h1>
                 <p className="text-gray-600">
-                    Here's an overview of your property listings and activity.
+                    Your command center for properties, clients, and transactions.
                 </p>
             </div>
 
-            {/* Stats Cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6 mb-8">
-                <div className="bg-white rounded-xl p-4 lg:p-6 shadow-sm border border-gray-100 hover:shadow-md transition-shadow">
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="w-12 h-12 bg-navy-100 rounded-lg flex items-center justify-center">
-                            <Building2 className="w-6 h-6 text-navy-600" />
-                        </div>
-                        <span className="text-xs text-gray-500">Total</span>
+            {/* Quick Actions Grid */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <Link to="/listings/new" className="bg-navy-900 text-white p-4 rounded-xl shadow-lg shadow-navy-900/20 hover:bg-navy-800 transition-colors group">
+                    <Plus className="w-6 h-6 mb-2 text-gold-500 group-hover:scale-110 transition-transform" />
+                    <h3 className="font-semibold">Add Listing</h3>
+                    <p className="text-xs text-gray-400 mt-1">List a new property</p>
+                </Link>
+                <Link to="/clients/new" className="bg-white p-4 rounded-xl border border-gray-200 hover:border-gold-500 hover:shadow-md transition-all group">
+                    <Users className="w-6 h-6 mb-2 text-navy-600 group-hover:text-gold-600 transition-colors" />
+                    <h3 className="font-semibold text-navy-900">New Client</h3>
+                    <p className="text-xs text-gray-500 mt-1">Add lead or buyer</p>
+                </Link>
+                <Link to="/cma" className="bg-white p-4 rounded-xl border border-gray-200 hover:border-gold-500 hover:shadow-md transition-all group">
+                    <FileText className="w-6 h-6 mb-2 text-navy-600 group-hover:text-gold-600 transition-colors" />
+                    <h3 className="font-semibold text-navy-900">Create CMA</h3>
+                    <p className="text-xs text-gray-500 mt-1">Market analysis</p>
+                </Link>
+                <Link to="/calculators" className="bg-white p-4 rounded-xl border border-gray-200 hover:border-gold-500 hover:shadow-md transition-all group">
+                    <Calculator className="w-6 h-6 mb-2 text-navy-600 group-hover:text-gold-600 transition-colors" />
+                    <h3 className="font-semibold text-navy-900">Calculators</h3>
+                    <p className="text-xs text-gray-500 mt-1">Mortgage & ROI</p>
+                </Link>
+            </div>
+
+            {/* Main Stats Grid */}
+            <div className="grid lg:grid-cols-3 gap-6">
+
+                {/* Available Properties Stats */}
+                <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
+                    <div className="flex items-center justify-between mb-6">
+                        <h2 className="font-bold text-navy-900 flex items-center gap-2">
+                            <Building2 className="w-5 h-5 text-gray-400" />
+                            Properties
+                        </h2>
+                        <Link to="/listings" className="text-xs text-gold-600 hover:text-gold-700 font-medium">View All</Link>
                     </div>
-                    <p className="text-2xl lg:text-3xl font-bold text-navy-900">{stats.totalListings}</p>
-                    <p className="text-sm text-gray-500">Listings</p>
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                            <p className="text-xs text-gray-500 mb-1">Active Listings</p>
+                            <p className="text-2xl font-bold text-navy-900">{stats.activeListings}</p>
+                        </div>
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                            <p className="text-xs text-gray-500 mb-1">Total Views</p>
+                            <p className="text-2xl font-bold text-navy-900">{stats.totalViews}</p>
+                        </div>
+                        <div className="col-span-2 p-3 bg-yellow-50 rounded-lg flex items-center justify-between">
+                            <div>
+                                <p className="text-xs text-yellow-700 mb-1">Pending Inquiries</p>
+                                <p className="text-xl font-bold text-yellow-800">{stats.totalInquiries}</p>
+                            </div>
+                            <Link to="/inquiries" className="bg-white px-3 py-1.5 rounded text-xs font-semibold text-yellow-700 shadow-sm hover:bg-yellow-50">
+                                View
+                            </Link>
+                        </div>
+                    </div>
                 </div>
 
-                <div className="bg-white rounded-xl p-4 lg:p-6 shadow-sm border border-gray-100 hover:shadow-md transition-shadow">
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                            <CheckCircle className="w-6 h-6 text-green-600" />
-                        </div>
-                        <span className="text-xs text-gray-500">Active</span>
+                {/* Client Pipeline Stats */}
+                <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
+                    <div className="flex items-center justify-between mb-6">
+                        <h2 className="font-bold text-navy-900 flex items-center gap-2">
+                            <Wallet className="w-5 h-5 text-gray-400" />
+                            Client Pipeline
+                        </h2>
+                        <Link to="/clients" className="text-xs text-gold-600 hover:text-gold-700 font-medium">CRM</Link>
                     </div>
-                    <p className="text-2xl lg:text-3xl font-bold text-navy-900">{stats.activeListings}</p>
-                    <p className="text-sm text-gray-500">Available</p>
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between p-2 hover:bg-gray-50 rounded-lg transition-colors">
+                            <div className="flex items-center gap-3">
+                                <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                                <span className="text-sm font-medium text-gray-700">New Leads</span>
+                            </div>
+                            <span className="font-bold text-navy-900">{stats.newLeads}</span>
+                        </div>
+                        <div className="flex items-center justify-between p-2 hover:bg-gray-50 rounded-lg transition-colors">
+                            <div className="flex items-center gap-3">
+                                <span className="w-2 h-2 rounded-full bg-green-500"></span>
+                                <span className="text-sm font-medium text-gray-700">Active Clients</span>
+                            </div>
+                            <span className="font-bold text-navy-900">{stats.activeClients}</span>
+                        </div>
+                        <div className="flex items-center justify-between p-2 bg-gold-50 rounded-lg transition-colors border border-gold-100">
+                            <div className="flex items-center gap-3">
+                                <span className="w-2 h-2 rounded-full bg-gold-500"></span>
+                                <span className="text-sm font-medium text-navy-900">Under Contract</span>
+                            </div>
+                            <span className="font-bold text-navy-900">{stats.underContract}</span>
+                        </div>
+                        <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
+                            <span className="text-xs text-gray-500">Closed Deals (YTD)</span>
+                            <span className="text-sm font-bold text-green-600">{stats.closedDeals}</span>
+                        </div>
+                    </div>
                 </div>
 
-                <div className="bg-white rounded-xl p-4 lg:p-6 shadow-sm border border-gray-100 hover:shadow-md transition-shadow">
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="w-12 h-12 bg-gold-100 rounded-lg flex items-center justify-center">
-                            <Eye className="w-6 h-6 text-gold-600" />
-                        </div>
-                        <span className="text-xs text-gray-500">Monthly</span>
+                {/* Tools & Projects */}
+                <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
+                    <h2 className="font-bold text-navy-900 mb-6 flex items-center gap-2">
+                        <MapIcon className="w-5 h-5 text-gray-400" />
+                        Explore & Tools
+                    </h2>
+                    <div className="grid grid-cols-2 gap-3">
+                        <Link to="/map" className="p-3 rounded-lg border border-gray-200 hover:border-gold-500 hover:bg-gold-50/30 transition-all text-center group">
+                            <MapIcon className="w-6 h-6 mx-auto mb-2 text-navy-600 group-hover:scale-110 transition-transform" />
+                            <span className="text-sm font-medium text-gray-700">Map View</span>
+                        </Link>
+                        <Link to="/projects" className="p-3 rounded-lg border border-gray-200 hover:border-gold-500 hover:bg-gold-50/30 transition-all text-center group">
+                            <Building2 className="w-6 h-6 mx-auto mb-2 text-navy-600 group-hover:scale-110 transition-transform" />
+                            <span className="text-sm font-medium text-gray-700">Projects</span>
+                        </Link>
+                        <Link to="/available-projects" className="p-3 rounded-lg border border-gray-200 hover:border-gold-500 hover:bg-gold-50/30 transition-all text-center group">
+                            <Home className="w-6 h-6 mx-auto mb-2 text-navy-600 group-hover:scale-110 transition-transform" />
+                            <span className="text-sm font-medium text-gray-700">Inventory</span>
+                        </Link>
+                        <Link to="/api-docs" className="p-3 rounded-lg border border-gray-200 hover:border-gold-500 hover:bg-gold-50/30 transition-all text-center group">
+                            <CheckCircle className="w-6 h-6 mx-auto mb-2 text-navy-600 group-hover:scale-110 transition-transform" />
+                            <span className="text-sm font-medium text-gray-700">API Docs</span>
+                        </Link>
                     </div>
-                    <p className="text-2xl lg:text-3xl font-bold text-navy-900">{stats.totalViews}</p>
-                    <p className="text-sm text-gray-500">Total Views</p>
-                </div>
-
-                <div className="bg-white rounded-xl p-4 lg:p-6 shadow-sm border border-gray-100 hover:shadow-md transition-shadow">
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                            <MessageSquare className="w-6 h-6 text-purple-600" />
-                        </div>
-                        <span className="text-xs text-gray-500">Total</span>
-                    </div>
-                    <p className="text-2xl lg:text-3xl font-bold text-navy-900">{stats.totalInquiries}</p>
-                    <p className="text-sm text-gray-500">Inquiries</p>
                 </div>
             </div>
 
@@ -279,27 +392,6 @@ export default function Dashboard() {
                             </div>
                         )}
                     </div>
-                </div>
-            </div>
-
-            {/* Quick Actions */}
-            <div className="mt-8 bg-gradient-to-r from-navy-900 to-navy-800 rounded-xl p-6 lg:p-8">
-                <div className="flex flex-col lg:flex-row items-center justify-between gap-6">
-                    <div>
-                        <h3 className="text-xl font-semibold text-white mb-2">
-                            Ready to list a new property?
-                        </h3>
-                        <p className="text-gray-400">
-                            Add your property to the VRARED MLS and reach more potential buyers.
-                        </p>
-                    </div>
-                    <Link
-                        to="/listings/new"
-                        className="inline-flex items-center gap-2 px-6 py-3 bg-gold-500 text-navy-950 font-semibold rounded-lg hover:bg-gold-400 transition-colors shadow-lg shadow-gold-500/30 whitespace-nowrap"
-                    >
-                        <Plus className="w-5 h-5" />
-                        Add New Listing
-                    </Link>
                 </div>
             </div>
         </div>

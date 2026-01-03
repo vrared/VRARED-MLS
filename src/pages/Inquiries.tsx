@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { client, writeClient } from '../lib/sanity';
-import type { PropertyInquiry } from '../types';
+import type { PropertyInquiry } from '../types/index.js';
 import {
     MessageSquare,
     Mail,

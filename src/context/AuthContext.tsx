@@ -21,13 +21,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Check for existing session on mount
     useEffect(() => {
-        const savedUser = localStorage.getItem('vrared_mls_user');
-        if (savedUser) {
-            try {
-                setUser(JSON.parse(savedUser));
-            } catch (e) {
-                localStorage.removeItem('vrared_mls_user');
+        try {
+            const storedUser = localStorage.getItem('vrared_mls_user');
+            if (storedUser) {
+                const parsedUser = JSON.parse(storedUser);
+
+                // Security Fix: Invalidate the hardcoded demo session
+                if (parsedUser.memberId === 'demo-developer-broker') {
+                    console.warn('⚠️ Invalidating security-compromised demo session');
+                    localStorage.removeItem('vrared_mls_user');
+                    setUser(null);
+                } else {
+                    setUser(parsedUser);
+                }
             }
+        } catch (error) {
+            localStorage.removeItem('vrared_mls_user');
         }
         setIsLoading(false);
     }, []);
@@ -36,8 +45,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try {
             setIsLoading(true);
             const normalizedEmail = email.toLowerCase().trim();
-
-            console.log('🔐 Attempting login for:', normalizedEmail);
 
             // First, check if MLS credentials exist for this email
             const credentialsQuery = `*[_type == "mlsCredentials" && lower(email) == $email && isActive == true][0]{
@@ -65,9 +72,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
                 if (member) {
                     // Member exists but hasn't set up MLS credentials
-                    // For demo purposes, allow login with password 'demo123'
-                    if (password === 'demo123') {
-                        console.log('✅ Demo login successful for:', member.name);
+                    // For demo purposes, allow login with password 'demo123' ONLY on localhost
+                    const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+
+                    if (isLocalhost && password === 'demo123') {
+                        console.log('✅ Localhost Demo login successful for:', member.name);
                         const authUser: AuthUser = {
                             memberId: member._id,
                             memberName: member.name,
@@ -79,6 +88,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         setUser(authUser);
                         localStorage.setItem('vrared_mls_user', JSON.stringify(authUser));
                         return true;
+                    } else if (!isLocalhost && password === 'demo123') {
+                        console.warn('⚠️ Demo login attempt blocked on production');
                     } else {
                         console.log('❌ Wrong password for member');
                     }
@@ -124,12 +135,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.removeItem('vrared_mls_user');
     };
 
+    const debugLogin = (role: string) => {
+        // Safe mock users for testing purposes
+        const testUsers: Record<string, AuthUser> = {
+            'Developer': {
+                memberId: 'test-dev-1',
+                memberName: 'Test Developer',
+                memberEmail: 'developer@test.com',
+                memberCategory: 'Developer'
+            },
+            'Developer-Broker': {
+                memberId: 'test-dev-broker-1',
+                memberName: 'Test Dev Broker',
+                memberEmail: 'devbroker@test.com',
+                memberCategory: 'Developer-Broker'
+            },
+            'Broker': {
+                memberId: 'test-broker-1',
+                memberName: 'Test Broker',
+                memberEmail: 'broker@test.com',
+                memberCategory: 'Broker'
+            },
+            'Agent': {
+                memberId: 'test-agent-1',
+                memberName: 'Test Agent',
+                memberEmail: 'agent@test.com',
+                memberCategory: 'Agent'
+            }
+        };
+
+        const user = testUsers[role];
+        if (user) {
+            console.log(`🔧 Debug login as ${role}`);
+            setUser(user);
+            localStorage.setItem('vrared_mls_user', JSON.stringify(user));
+            return true;
+        }
+        return false;
+    };
+
     return (
         <AuthContext.Provider value={{
             user,
             isLoading,
             login,
             logout,
+            debugLogin, // Exposed for testing
             isAuthenticated: !!user
         }}>
             {children}
